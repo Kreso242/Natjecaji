@@ -3,237 +3,643 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MojCentar Natječaja — Antunovac, OBŽ i Država</title>
+  <title>Nadzor natječaja i poziva</title>
   <style>
     :root {
-      --bg: #f4f6f9;
+      --bg: #f4f6f8;
       --card: #ffffff;
-      --text: #18202c;
-      --muted: #5c687a;
-      --accent: #1d4ed8;
-      --active-bg: #dcfce7;
-      --active-fg: #166534;
-      --closed-bg: #fee2e2;
-      --closed-fg: #991b1b;
-      --new-bg: #fef3c7;
-      --new-fg: #92400e;
-      --border: #e2e8f0;
+      --text: #18202a;
+      --muted: #5c6773;
+      --border: #dde3ea;
+      --accent: #0f52ba;
+      --accent-soft: #e8f0fe;
+      --ok-bg: #e6f4ea;
+      --ok-text: #137333;
+      --warn-bg: #fef7e0;
+      --warn-text: #9a6700;
+      --exp-bg: #fce8e6;
+      --exp-text: #a50e0e;
+      --new-bg: #e8f0fe;
+      --new-text: #0f52ba;
     }
-    * { box-sizing: border-box; }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      line-height: 1.45;
     }
-    header {
-      background: #0f172a;
-      color: #fff;
-      padding: 24px 20px;
-    }
+
     .container {
-      max-width: 1080px;
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 20px;
+      padding: 24px 16px 48px;
     }
-    h1 { margin: 0 0 6px; font-size: 1.6rem; }
-    .sub { color: #cbd5e1; font-size: 0.95rem; }
-    .stats {
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.65rem;
+    }
+
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .meta-bar strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .btn:hover {
+      background: #eef2f6;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: #0c4296;
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+
+    .controls {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
       gap: 12px;
-      margin-top: 16px;
+      align-items: end;
     }
-    .stat-box {
-      background: var(--card);
+
+    label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input[type="text"],
+    input[type="url"],
+    select {
+      width: 100%;
+      padding: 8px 10px;
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px 16px;
-    }
-    .stat-num { font-size: 1.5rem; font-weight: 700; }
-    .stat-lbl { font-size: 0.85rem; color: var(--muted); }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin: 18px 0;
-    }
-    select, input {
-      padding: 9px 12px;
       border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--card);
-      font-size: 0.95rem;
+      font-size: 0.92rem;
+      background: #fff;
       color: var(--text);
     }
-    input { flex: 1; min-width: 220px; }
-    .list { display: grid; gap: 12px; }
-    .item {
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-bottom: 6px;
+      font-size: 0.9rem;
+    }
+
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    .cards {
+      display: grid;
+      gap: 12px;
+    }
+
+    .item-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
+
     .item-top {
       display: flex;
       flex-wrap: wrap;
+      justify-content: space-between;
       gap: 8px;
       align-items: center;
-      margin-bottom: 6px;
     }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
     .badge {
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 3px 9px;
+      display: inline-block;
+      padding: 2px 9px;
       border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
     }
-    .badge-active { background: var(--active-bg); color: var(--active-fg); }
-    .badge-closed { background: var(--closed-bg); color: var(--closed-fg); }
-    .badge-new { background: var(--new-bg); color: var(--new-fg); }
-    .badge-src { background: #e2e8f0; color: #334155; }
-    .item a {
-      color: var(--accent);
-      text-decoration: none;
-      font-weight: 600;
+
+    .badge-new {
+      background: var(--new-bg);
+      color: var(--new-text);
+    }
+
+    .badge-aktivno {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+    }
+
+    .badge-upitna {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+    }
+
+    .badge-isteklo {
+      background: var(--exp-bg);
+      color: var(--exp-text);
+    }
+
+    .badge-custom {
+      background: #f1f3f4;
+      color: #3c4043;
+    }
+
+    .item-title {
+      margin: 0;
       font-size: 1.08rem;
     }
-    .item a:hover { text-decoration: underline; }
-    .meta {
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin-top: 6px;
+
+    .item-title a {
+      color: var(--text);
+      text-decoration: none;
     }
-    .empty {
-      background: var(--card);
-      border: 1px dashed var(--border);
-      border-radius: 12px;
-      padding: 28px;
-      text-align: center;
+
+    .item-title a:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    .item-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.84rem;
       color: var(--muted);
+    }
+
+    .custom-list {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.82rem;
+    }
+
+    .chip button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 700;
+      padding: 0 2px;
+    }
+
+    .chip button:hover {
+      color: var(--exp-text);
+    }
+
+    .empty {
+      text-align: center;
+      padding: 36px 16px;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .notice {
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-top: 8px;
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="container">
-      <h1>MojCentar Natječaja</h1>
-      <div class="sub">Antunovac • Osječko-baranjska županija • Energetska obnova i izgradnja • Državni poticaji</div>
-    </div>
-  </header>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Nadzor natječaja i poziva</h1>
+        <div class="meta-bar">
+          <span>Zadnji rad scrapera: <strong id="scraperLastRun">Učitavanje...</strong></span>
+          <span>Prikaz učitan u pregledniku: <strong id="uiLoadedAt">-</strong></span>
+        </div>
+      </div>
+      <button id="reloadBtn" class="btn" type="button">Osvježi podatke</button>
+    </header>
 
-  <main class="container">
-    <div class="stats" id="stats"></div>
+    <section class="panel" aria-label="Filteri">
+      <div class="controls">
+        <div>
+          <label for="searchInput">Pretraga po nazivu ili izvoru</label>
+          <input id="searchInput" type="text" placeholder="npr. energetska obnova, FZOEU..." />
+        </div>
+        <div>
+          <label for="sourceSelect">Izvor</label>
+          <select id="sourceSelect">
+            <option value="">Svi izvori</option>
+          </select>
+        </div>
+        <div>
+          <label for="statusSelect">Status</label>
+          <select id="statusSelect">
+            <option value="">Svi statusi</option>
+            <option value="AKTIVNO">AKTIVNO</option>
+            <option value="UPITNA AKTIVNOST">UPITNA AKTIVNOST</option>
+            <option value="ISTEKLO">ISTEKLO</option>
+          </select>
+        </div>
+        <div class="checkbox-row">
+          <input id="onlyNewCheckbox" type="checkbox" />
+          <label for="onlyNewCheckbox" style="margin:0; cursor:pointer;">Samo označeno kao "Novo"</label>
+        </div>
+      </div>
+    </section>
 
-    <div class="controls">
-      <input id="searchInput" type="search" placeholder="Pretraži po nazivu, kući, stanu, solarnima..." />
-      <select id="statusFilter">
-        <option value="ALL">Svi statusi</option>
-        <option value="AKTIVNO" selected>Samo AKTIVNO</option>
-        <option value="OBUSTAVLJENO / ISTEKLO">Obustavljeno / Isteklo</option>
-      </select>
-      <select id="regionFilter">
-        <option value="ALL">Sve razine</option>
-        <option value="Antunovac">Antunovac</option>
-        <option value="OBZ">OBŽ</option>
-        <option value="Drzavna">Državna razina</option>
-        <option value="Portal">Portali</option>
-      </select>
-      <select id="sortOrder">
-        <option value="desc" selected>Datum: najnoviji prvo</option>
-        <option value="asc">Datum: najstariji prvo</option>
-      </select>
-    </div>
+    <div id="statsBar" class="stats"></div>
+    <div id="itemsContainer" class="cards"></div>
 
-    <p class="meta">Savjet: uvijek klikni na samu objavu i provjeri privitke/PDF jer se rokovi i privremene obustave često mijenjaju unutar teksta.</p>
+    <section class="panel" style="margin-top: 24px;" aria-label="Ručno dodani linkovi za praćenje">
+      <h2 style="margin: 0 0 8px; font-size: 1.15rem;">Dodaj link za praćenje</h2>
+      <p class="notice" style="margin-top: 0;">
+        Link se odmah sprema lokalno u pregledniku i prikazuje u popisu, a JSON za vanjsku listu (Gist / JSON bin koji čita <code>scraper.py</code>) možeš kopirati jednim klikom.
+      </p>
+      <form id="customLinkForm" class="controls">
+        <div>
+          <label for="customUrlInput">URL stranice *</label>
+          <input id="customUrlInput" type="url" required placeholder="https://..." />
+        </div>
+        <div>
+          <label for="customTitleInput">Naziv (neobavezno)</label>
+          <input id="customTitleInput" type="text" placeholder="npr. Poziv za kuće" />
+        </div>
+        <div>
+          <label for="customSourceInput">Izvor (neobavezno)</label>
+          <input id="customSourceInput" type="text" placeholder="npr. FZOEU / Općina" />
+        </div>
+        <div>
+          <button class="btn btn-primary" type="submit" style="width: 100%;">Spremi link</button>
+        </div>
+      </form>
 
-    <div class="list" id="resultsList"></div>
-  </main>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px;">
+        <button id="copyJsonBtn" class="btn" type="button">Kopiraj JSON za vanjsku listu</button>
+        <button id="clearCustomBtn" class="btn" type="button">Obriši lokalne linkove</button>
+      </div>
+      <div id="copyFeedback" class="notice"></div>
+      <div id="customLinksList" class="custom-list"></div>
+    </section>
+  </div>
 
   <script>
-    let allItems = [];
+    const DATA_URL = "podaci.json";
+    const STORAGE_KEY = "custom_tracked_links_v1";
 
-    function escapeHtml(str) {
-      return String(str || "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+    let scrapedItems = [];
+    let metaInfo = {};
+
+    function formatHrDateTime(isoString) {
+      if (!isoString) return "Nije zabilježeno";
+      const d = new Date(isoString);
+      if (Number.isNaN(d.getTime())) return isoString;
+      return d.toLocaleString("hr-HR", {
+        dateStyle: "medium",
+        timeStyle: "short"
+      });
     }
 
-    function renderStats(data) {
-      const items = data.items || [];
-      const activeCount = items.filter(i => i.status === "AKTIVNO").length;
-      const newCount = items.filter(i => i.is_new).length;
-      document.getElementById("stats").innerHTML = `
-        <div class="stat-box"><div class="stat-num">${activeCount}</div><div class="stat-lbl">Aktivnih pogodaka</div></div>
-        <div class="stat-box"><div class="stat-num">${newCount}</div><div class="stat-lbl">Novih pri zadnjoj provjeri</div></div>
-        <div class="stat-box"><div class="stat-num">${items.length}</div><div class="stat-lbl">Ukupno u bazi</div></div>
-        <div class="stat-box"><div class="stat-num">${escapeHtml(data.updated_at || "—")}</div><div class="stat-lbl">Zadnje osvježenje</div></div>
-      `;
+    function formatHrDate(dateStr) {
+      if (!dateStr) return "-";
+      const d = new Date(dateStr + "T00:00:00");
+      if (Number.isNaN(d.getTime())) return dateStr;
+      return d.toLocaleDateString("hr-HR");
     }
 
-    function renderList() {
-      const q = document.getElementById("searchInput").value.trim().toLowerCase();
-      const statusVal = document.getElementById("statusFilter").value;
-      const regionVal = document.getElementById("regionFilter").value;
-      const sortVal = document.getElementById("sortOrder").value;
+    function loadCustomLinks() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
 
-      const filtered = allItems
-        .filter(item => {
-          const matchStatus = statusVal === "ALL" || item.status === statusVal;
-          const matchRegion = regionVal === "ALL" || item.region === regionVal;
-          const matchText = !q || `${item.title} ${item.source} ${item.note}`.toLowerCase().includes(q);
-          return matchStatus && matchRegion && matchText;
-        })
-        .sort((a, b) => {
-          const da = String(a.date || "");
-          const db = String(b.date || "");
-          return sortVal === "asc" ? da.localeCompare(db) : db.localeCompare(da);
+    function saveCustomLinks(links) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(links));
+    }
+
+    function statusBadgeClass(status) {
+      if (status === "AKTIVNO") return "badge-aktivno";
+      if (status === "UPITNA AKTIVNOST") return "badge-upitna";
+      if (status === "ISTEKLO") return "badge-isteklo";
+      return "badge-custom";
+    }
+
+    function getCombinedItems() {
+      const customLinks = loadCustomLinks();
+      const existingUrls = new Set(scrapedItems.map((it) => (it.url || "").trim()));
+
+      const localAsItems = customLinks
+        .filter((c) => c && c.url && !existingUrls.has(c.url.trim()))
+        .map((c) => ({
+          id: "local-" + c.url.trim(),
+          title: (c.title || c.url).trim(),
+          url: c.url.trim(),
+          source_name: (c.source_name || "Lokalni link").trim(),
+          source_type: "custom",
+          is_custom: true,
+          published_date: null,
+          deadline_date: null,
+          status: "UPITNA AKTIVNOST",
+          is_new: false,
+          scraped_at: null,
+          _localOnly: true
+        }));
+
+      return [...localAsItems, ...scrapedItems];
+    }
+
+    function populateSourceFilter(allItems) {
+      const select = document.getElementById("sourceSelect");
+      const currentValue = select.value;
+      const sources = [...new Set(allItems.map((i) => i.source_name).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b, "hr")
+      );
+
+      select.innerHTML = '<option value="">Svi izvori</option>';
+      for (const s of sources) {
+        const opt = document.createElement("option");
+        opt.value = s;
+        opt.textContent = s;
+        select.appendChild(opt);
+      }
+      if (sources.includes(currentValue)) {
+        select.value = currentValue;
+      }
+    }
+
+    function renderCustomChips() {
+      const links = loadCustomLinks();
+      const container = document.getElementById("customLinksList");
+      container.innerHTML = "";
+
+      for (const link of links) {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+
+        const label = document.createElement("span");
+        label.textContent = link.title ? `${link.title} (${link.url})` : link.url;
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.title = "Ukloni";
+        delBtn.textContent = "×";
+        delBtn.addEventListener("click", () => {
+          const updated = loadCustomLinks().filter((x) => x.url !== link.url);
+          saveCustomLinks(updated);
+          renderAll();
         });
 
-      const container = document.getElementById("resultsList");
-      if (!filtered.length) {
-        container.innerHTML = `<div class="empty">Nema zapisa koji odgovaraju odabranim filterima.</div>`;
+        chip.appendChild(label);
+        chip.appendChild(delBtn);
+        container.appendChild(chip);
+      }
+    }
+
+    function renderItems() {
+      const query = document.getElementById("searchInput").value.trim().toLowerCase();
+      const selectedSource = document.getElementById("sourceSelect").value;
+      const selectedStatus = document.getElementById("statusSelect").value;
+      const onlyNew = document.getElementById("onlyNewCheckbox").checked;
+
+      const combined = getCombinedItems();
+      const filtered = combined.filter((item) => {
+        if (selectedSource && item.source_name !== selectedSource) return false;
+        if (selectedStatus && item.status !== selectedStatus) return false;
+        if (onlyNew && !item.is_new) return false;
+        if (query) {
+          const hay = `${item.title || ""} ${item.source_name || ""} ${item.url || ""}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      const statsBar = document.getElementById("statsBar");
+      const newCount = combined.filter((i) => i.is_new).length;
+      const activeCount = combined.filter((i) => i.status === "AKTIVNO").length;
+      const questionableCount = combined.filter((i) => i.status === "UPITNA AKTIVNOST").length;
+      statsBar.innerHTML = `
+        <span>Prikazano: <strong>${filtered.length}</strong> / ${combined.length}</span>
+        <span>Aktivno: <strong>${activeCount}</strong></span>
+        <span>Upitna aktivnost: <strong>${questionableCount}</strong></span>
+        <span>Novo: <strong>${newCount}</strong></span>
+      `;
+
+      const container = document.getElementById("itemsContainer");
+      container.innerHTML = "";
+
+      if (filtered.length === 0) {
+        container.innerHTML = '<div class="empty">Nema stavki koje odgovaraju odabranim filterima.</div>';
         return;
       }
 
-      container.innerHTML = filtered.map(item => {
-        const isActive = item.status === "AKTIVNO";
-        const statusCls = isActive ? "badge-active" : "badge-closed";
-        const newBadge = item.is_new ? `<span class="badge badge-new">NOVO</span>` : "";
-        return `
-          <article class="item">
-            <div class="item-top">
-              <span class="badge ${statusCls}">${escapeHtml(item.status)}</span>
-              ${newBadge}
-              <span class="badge badge-src">${escapeHtml(item.region)} • ${escapeHtml(item.source)}</span>
-            </div>
-            <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}</a>
-            <div class="meta">${escapeHtml(item.note)} • Datum: ${escapeHtml(item.date || "")}</div>
-          </article>
-        `;
-      }).join("");
-    }
+      for (const item of filtered) {
+        const card = document.createElement("article");
+        card.className = "item-card";
 
-    async function loadData() {
-      try {
-        const res = await fetch("podaci.json?_=" + Date.now());
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
-        allItems = data.items || [];
-        renderStats(data);
-        renderList();
-      } catch (err) {
-        document.getElementById("resultsList").innerHTML =
-          `<div class="empty">Nije moguće učitati <strong>podaci.json</strong> (${escapeHtml(err.message)}). Prvo pokreni <code>scraper.py</code>.</div>`;
+        const top = document.createElement("div");
+        top.className = "item-top";
+
+        const badges = document.createElement("div");
+        badges.className = "badges";
+
+        if (item.is_new) {
+          const bNew = document.createElement("span");
+          bNew.className = "badge badge-new";
+          bNew.textContent = "Novo";
+          badges.appendChild(bNew);
+        }
+
+        const bStatus = document.createElement("span");
+        bStatus.className = `badge ${statusBadgeClass(item.status)}`;
+        bStatus.textContent = item.status || "UPITNA AKTIVNOST";
+        badges.appendChild(bStatus);
+
+        if (item.is_custom || item._localOnly) {
+          const bCustom = document.createElement("span");
+          bCustom.className = "badge badge-custom";
+          bCustom.textContent = item._localOnly ? "Dodano lokalno" : "Ručni link";
+          badges.appendChild(bCustom);
+        }
+
+        const srcSpan = document.createElement("span");
+        srcSpan.className = "item-meta";
+        srcSpan.textContent = item.source_name || "";
+
+        top.appendChild(badges);
+        top.appendChild(srcSpan);
+
+        const h3 = document.createElement("h3");
+        h3.className = "item-title";
+        const a = document.createElement("a");
+        a.href = item.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = item.title || item.url;
+        h3.appendChild(a);
+
+        const meta = document.createElement("div");
+        meta.className = "item-meta";
+        meta.innerHTML = `
+          <span>Objavljeno: <strong>${formatHrDate(item.published_date)}</strong></span>
+          <span>Rok: <strong>${formatHrDate(item.deadline_date)}</strong></span>
+          ${typeof item.score === "number" ? `<span>Bodovi: <strong>${item.score}</strong></span>` : ""}
+        `;
+
+        card.appendChild(top);
+        card.appendChild(h3);
+        card.appendChild(meta);
+        container.appendChild(card);
       }
     }
 
-    document.getElementById("searchInput").addEventListener("input", renderList);
-    document.getElementById("statusFilter").addEventListener("change", renderList);
-    document.getElementById("regionFilter").addEventListener("change", renderList);
-    document.getElementById("sortOrder").addEventListener("change", renderList);
+    function renderAll() {
+      const combined = getCombinedItems();
+      populateSourceFilter(combined);
+      renderCustomChips();
+      renderItems();
+    }
+
+    async function loadData() {
+      document.getElementById("uiLoadedAt").textContent = formatHrDateTime(new Date().toISOString());
+      try {
+        const res = await fetch(`${DATA_URL}?v=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+
+        if (Array.isArray(data)) {
+          scrapedItems = data;
+          metaInfo = {};
+        } else {
+          scrapedItems = Array.isArray(data.items) ? data.items : [];
+          metaInfo = data.meta || {};
+        }
+
+        document.getElementById("scraperLastRun").textContent = formatHrDateTime(metaInfo.scraper_last_run);
+      } catch (err) {
+        scrapedItems = [];
+        document.getElementById("scraperLastRun").textContent = "Greška pri učitavanju podaci.json";
+      }
+      renderAll();
+    }
+
+    document.getElementById("reloadBtn").addEventListener("click", loadData);
+    document.getElementById("searchInput").addEventListener("input", renderItems);
+    document.getElementById("sourceSelect").addEventListener("change", renderItems);
+    document.getElementById("statusSelect").addEventListener("change", renderItems);
+    document.getElementById("onlyNewCheckbox").addEventListener("change", renderItems);
+
+    document.getElementById("customLinkForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const urlVal = document.getElementById("customUrlInput").value.trim();
+      const titleVal = document.getElementById("customTitleInput").value.trim();
+      const sourceVal = document.getElementById("customSourceInput").value.trim();
+      if (!urlVal) return;
+
+      const links = loadCustomLinks();
+      const withoutDup = links.filter((x) => x.url !== urlVal);
+      withoutDup.unshift({
+        url: urlVal,
+        title: titleVal || urlVal,
+        source_name: sourceVal || "Ručni link"
+      });
+      saveCustomLinks(withoutDup);
+
+      document.getElementById("customLinkForm").reset();
+      document.getElementById("copyFeedback").textContent = "Link je spremljen lokalno.";
+      renderAll();
+    });
+
+    document.getElementById("copyJsonBtn").addEventListener("click", async () => {
+      const payload = JSON.stringify(loadCustomLinks(), null, 2);
+      try {
+        await navigator.clipboard.writeText(payload);
+        document.getElementById("copyFeedback").textContent = "JSON za vanjsku listu kopiran u međuspremnik.";
+      } catch {
+        document.getElementById("copyFeedback").textContent = payload;
+      }
+    });
+
+    document.getElementById("clearCustomBtn").addEventListener("click", () => {
+      saveCustomLinks([]);
+      document.getElementById("copyFeedback").textContent = "Lokalno dodani linkovi su obrisani.";
+      renderAll();
+    });
 
     loadData();
   </script>
