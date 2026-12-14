@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MojCentar Natječaja — Antunovac, OBŽ i Država</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #18202c;
+      --muted: #5c687a;
+      --accent: #1d4ed8;
+      --active-bg: #dcfce7;
+      --active-fg: #166534;
+      --closed-bg: #fee2e2;
+      --closed-fg: #991b1b;
+      --new-bg: #fef3c7;
+      --new-fg: #92400e;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 24px 20px;
+    }
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.6rem; }
+    .sub { color: #cbd5e1; font-size: 0.95rem; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .stat-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .stat-num { font-size: 1.5rem; font-weight: 700; }
+    .stat-lbl { font-size: 0.85rem; color: var(--muted); }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 18px 0;
+    }
+    select, input {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-size: 0.95rem;
+      color: var(--text);
+    }
+    input { flex: 1; min-width: 220px; }
+    .list { display: grid; gap: 12px; }
+    .item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .item-top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .badge-active { background: var(--active-bg); color: var(--active-fg); }
+    .badge-closed { background: var(--closed-bg); color: var(--closed-fg); }
+    .badge-new { background: var(--new-bg); color: var(--new-fg); }
+    .badge-src { background: #e2e8f0; color: #334155; }
+    .item a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 1.08rem;
+    }
+    .item a:hover { text-decoration: underline; }
+    .meta {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+    .empty {
+      background: var(--card);
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+      padding: 28px;
+      text-align: center;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <h1>MojCentar Natječaja</h1>
+      <div class="sub">Antunovac • Osječko-baranjska županija • Energetska obnova i izgradnja • Državni poticaji</div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="stats" id="stats"></div>
+
+    <div class="controls">
+      <input id="searchInput" type="search" placeholder="Pretraži po nazivu, kući, stanu, solarnima..." />
+      <select id="statusFilter">
+        <option value="ALL">Svi statusi</option>
+        <option value="AKTIVNO" selected>Samo AKTIVNO</option>
+        <option value="OBUSTAVLJENO / ISTEKLO">Obustavljeno / Isteklo</option>
+      </select>
+      <select id="regionFilter">
+        <option value="ALL">Sve razine</option>
+        <option value="Antunovac">Antunovac</option>
+        <option value="OBZ">OBŽ</option>
+        <option value="Drzavna">Državna razina</option>
+        <option value="Portal">Portali</option>
+      </select>
+      <select id="sortOrder">
+        <option value="desc" selected>Datum: najnoviji prvo</option>
+        <option value="asc">Datum: najstariji prvo</option>
+      </select>
+    </div>
+
+    <p class="meta">Savjet: uvijek klikni na samu objavu i provjeri privitke/PDF jer se rokovi i privremene obustave često mijenjaju unutar teksta.</p>
+
+    <div class="list" id="resultsList"></div>
+  </main>
+
+  <script>
+    let allItems = [];
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderStats(data) {
+      const items = data.items || [];
+      const activeCount = items.filter(i => i.status === "AKTIVNO").length;
+      const newCount = items.filter(i => i.is_new).length;
+      document.getElementById("stats").innerHTML = `
+        <div class="stat-box"><div class="stat-num">${activeCount}</div><div class="stat-lbl">Aktivnih pogodaka</div></div>
+        <div class="stat-box"><div class="stat-num">${newCount}</div><div class="stat-lbl">Novih pri zadnjoj provjeri</div></div>
+        <div class="stat-box"><div class="stat-num">${items.length}</div><div class="stat-lbl">Ukupno u bazi</div></div>
+        <div class="stat-box"><div class="stat-num">${escapeHtml(data.updated_at || "—")}</div><div class="stat-lbl">Zadnje osvježenje</div></div>
+      `;
+    }
+
+    function renderList() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const statusVal = document.getElementById("statusFilter").value;
+      const regionVal = document.getElementById("regionFilter").value;
+      const sortVal = document.getElementById("sortOrder").value;
+
+      const filtered = allItems
+        .filter(item => {
+          const matchStatus = statusVal === "ALL" || item.status === statusVal;
+          const matchRegion = regionVal === "ALL" || item.region === regionVal;
+          const matchText = !q || `${item.title} ${item.source} ${item.note}`.toLowerCase().includes(q);
+          return matchStatus && matchRegion && matchText;
+        })
+        .sort((a, b) => {
+          const da = String(a.date || "");
+          const db = String(b.date || "");
+          return sortVal === "asc" ? da.localeCompare(db) : db.localeCompare(da);
+        });
+
+      const container = document.getElementById("resultsList");
+      if (!filtered.length) {
+        container.innerHTML = `<div class="empty">Nema zapisa koji odgovaraju odabranim filterima.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const isActive = item.status === "AKTIVNO";
+        const statusCls = isActive ? "badge-active" : "badge-closed";
+        const newBadge = item.is_new ? `<span class="badge badge-new">NOVO</span>` : "";
+        return `
+          <article class="item">
+            <div class="item-top">
+              <span class="badge ${statusCls}">${escapeHtml(item.status)}</span>
+              ${newBadge}
+              <span class="badge badge-src">${escapeHtml(item.region)} • ${escapeHtml(item.source)}</span>
+            </div>
+            <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.title)}</a>
+            <div class="meta">${escapeHtml(item.note)} • Datum: ${escapeHtml(item.date || "")}</div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    async function loadData() {
+      try {
+        const res = await fetch("podaci.json?_=" + Date.now());
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        allItems = data.items || [];
+        renderStats(data);
+        renderList();
+      } catch (err) {
+        document.getElementById("resultsList").innerHTML =
+          `<div class="empty">Nije moguće učitati <strong>podaci.json</strong> (${escapeHtml(err.message)}). Prvo pokreni <code>scraper.py</code>.</div>`;
+      }
+    }
+
+    document.getElementById("searchInput").addEventListener("input", renderList);
+    document.getElementById("statusFilter").addEventListener("change", renderList);
+    document.getElementById("regionFilter").addEventListener("change", renderList);
+    document.getElementById("sortOrder").addEventListener("change", renderList);
+
+    loadData();
+  </script>
+</body>
+</html>
