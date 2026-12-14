@@ -156,12 +156,13 @@ SOURCES = [
     },
 ]
 
-KEYWORDS = [
+# Grupa 1: tema (kuce, stanovanje, energetska obnova, nekretnine, gradnja/oprema)
+TOPIC_KEYWORDS = [
     "obiteljsk",
     "kuc",
     "kuć",
-    "stan",
     "stamben",
+    "stanov",
     "energetsk",
     "obnov",
     "rekonstrukcij",
@@ -178,9 +179,24 @@ KEYWORDS = [
     "prva nekretnina",
     "nasa slavonija",
     "naša slavonija",
-    "sufinanciranj",
     "stambeno pitanje",
     "stambenog pitanja",
+]
+
+# Grupa 2: natjecaj / poziv / potpora / prijava
+CALL_KEYWORDS = [
+    "natjecaj",
+    "natječaj",
+    "poziv",
+    "javni poziv",
+    "sufinancir",
+    "poticaj",
+    "potpor",
+    "prijav",
+    "rok",
+    "sredstv",
+    "subvenc",
+    "bespovrat",
 ]
 
 PORTAL_CALL_TERMS = [
@@ -188,7 +204,7 @@ PORTAL_CALL_TERMS = [
     "natječaj",
     "poziv",
     "javni poziv",
-    "sufinanciranj",
+    "sufinancir",
     "poticaj",
     "potpor",
     "prijav",
@@ -223,7 +239,9 @@ def save_seen_links(links_set):
 
 def matches_keywords(text, region=""):
     t = text.lower()
-    if not any(kw in t for kw in KEYWORDS):
+    has_topic = any(kw in t for kw in TOPIC_KEYWORDS)
+    has_call = any(ck in t for ck in CALL_KEYWORDS)
+    if not (has_topic and has_call):
         return False
     if region == "Portal" and not any(term in t for term in PORTAL_CALL_TERMS):
         return False
