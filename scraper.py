@@ -157,12 +157,42 @@ SOURCES = [
 ]
 
 KEYWORDS = [
-    "obiteljsk", "kuc", "kuć", "stan", "stamben", "energetsk", "obnov",
-    "izgradnj", "gradnj", "graden", "građen", "rekonstrukcij", "fotonapon",
-    "solar", "mladim obiteljima", "poticaj", "potpor", "nekretnin",
-    "gradevinsk", "građevinsk", "toplin", "fasad", "krov", "dizalica",
-    "antunovac", "prva nekretnina", "nasa slavonija", "naša slavonija",
-    "sufinanciranj", "stambeno pitanje", "stambenog pitanja",
+    "obiteljsk",
+    "kuc",
+    "kuć",
+    "stan",
+    "stamben",
+    "energetsk",
+    "obnov",
+    "rekonstrukcij",
+    "fotonapon",
+    "solar",
+    "mladim obiteljima",
+    "nekretnin",
+    "gradevinsk",
+    "građevinsk",
+    "toplin",
+    "fasad",
+    "krov",
+    "dizalica",
+    "prva nekretnina",
+    "nasa slavonija",
+    "naša slavonija",
+    "sufinanciranj",
+    "stambeno pitanje",
+    "stambenog pitanja",
+]
+
+PORTAL_CALL_TERMS = [
+    "natjecaj",
+    "natječaj",
+    "poziv",
+    "javni poziv",
+    "sufinanciranj",
+    "poticaj",
+    "potpor",
+    "prijav",
+    "rok",
 ]
 
 CLOSED_PHRASES = [
@@ -191,9 +221,13 @@ def save_seen_links(links_set):
         json.dump(sorted(list(links_set)), f, ensure_ascii=False, indent=2)
 
 
-def matches_keywords(text):
+def matches_keywords(text, region=""):
     t = text.lower()
-    return any(kw in t for kw in KEYWORDS)
+    if not any(kw in t for kw in KEYWORDS):
+        return False
+    if region == "Portal" and not any(term in t for term in PORTAL_CALL_TERMS):
+        return False
+    return True
 
 
 def extract_future_or_past_dates(text):
@@ -239,7 +273,7 @@ def fetch_article_details(url):
         resp = requests.get(url, headers=HEADERS, timeout=12)
         resp.raise_for_status()
         soup = BeautifulSoup(resp.text, "html.parser")
-        for tag in soup(["script", "style", "nav", "footer", "header"]):
+        for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
             tag.decompose()
         text = " ".join(soup.get_text(" ", strip=True).split())
         return text[:6000]
@@ -257,6 +291,9 @@ def scrape_source(source):
         return results
 
     soup = BeautifulSoup(resp.text, "html.parser")
+    for tag in soup(["header", "nav", "footer", "aside"]):
+        tag.decompose()
+
     seen_on_page = set()
 
     for a in soup.find_all("a", href=True):
@@ -274,7 +311,7 @@ def scrape_source(source):
 
         seen_on_page.add(full_url)
 
-        if not matches_keywords(title):
+        if not matches_keywords(title, source.get("region", "")):
             continue
 
         body_text = fetch_article_details(full_url)
