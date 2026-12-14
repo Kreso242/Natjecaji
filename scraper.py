@@ -1,421 +1,620 @@
+import hashlib
 import json
 import os
 import re
-import smtplib
-from datetime import datetime
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
-from urllib.parse import urljoin
+from dataclasses import dataclass, field
+from datetime import date, datetime, timezone
+from pathlib import Path
+from urllib.parse import urljoin, urlparse, urlunparse
 
 import requests
 from bs4 import BeautifulSoup
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_FILE = os.path.join(BASE_DIR, "podaci.json")
-SEEN_FILE = os.path.join(BASE_DIR, "seen_links.json")
+# ---------------------------------------------------------------------------
+# Konfiguracija i putanje
+# ---------------------------------------------------------------------------
 
-SMTP_SERVER = "smtp.gmail.com"
-SMTP_PORT = 587
-EMAIL_SENDER = os.environ.get("ALERT_EMAIL_SENDER", "tvoj.email@gmail.com")
-EMAIL_PASSWORD = os.environ.get("ALERT_EMAIL_PASSWORD", "")
-EMAIL_RECEIVER = os.environ.get("ALERT_EMAIL_RECEIVER", "tvoj.email@gmail.com")
+BASE_DIR = Path(__file__).resolve().parent
+OUTPUT_JSON_PATH = Path(os.getenv("OUTPUT_JSON_PATH", BASE_DIR / "podaci.json"))
+SEEN_LINKS_PATH = Path(os.getenv("SEEN_LINKS_PATH", BASE_DIR / "seen_links.json"))
+CUSTOM_LINKS_URL = os.getenv("CUSTOM_LINKS_URL", "").strip()
+CUSTOM_LINKS_TOKEN = os.getenv("CUSTOM_LINKS_TOKEN", "").strip()
+
+CURRENT_YEAR = 2026
+MIN_ALLOWED_YEAR = 2026
+QUESTIONABLE_AFTER_DAYS = 35
+
+REQUEST_TIMEOUT = 15
+MAX_ITEMS_PER_SOURCE = 25
+MAX_BODY_FETCHES_PER_RUN = 40
 
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-    )
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/126.0.0.0 Safari/537.36"
+    ),
+    "Accept-Language": "hr-HR,hr;q=0.9,en;q=0.7",
 }
 
-SOURCES = [
-    {
-        "name": "Opcina Antunovac - Natjecaji",
-        "region": "Antunovac",
-        "category": "Lokalno",
-        "url": "https://www.opcina-antunovac.hr/kategorija/natjecaji/",
-    },
-    {
-        "name": "Opcina Antunovac - Novosti",
-        "region": "Antunovac",
-        "category": "Lokalno",
-        "url": "https://www.opcina-antunovac.hr/kategorija/novosti/",
-    },
-    {
-        "name": "PIA Antunovac - Novosti i pozivi",
-        "region": "Antunovac",
-        "category": "Lokalno",
-        "url": "https://pia-antunovac.hr/",
-    },
-    {
-        "name": "RODA Antunovac - Razvojna agencija",
-        "region": "Antunovac",
-        "category": "Lokalno",
-        "url": "https://roda-antunovac.hr/",
-    },
-    {
-        "name": "OBZ - Potpore u tijeku (aktivni pozivi)",
-        "region": "OBZ",
-        "category": "Zupanija",
-        "url": "https://www.obz.hr/index.php/potpore/natjecaji-i-javni-pozivi-u-tijeku-potpore",
-    },
-    {
-        "name": "OBZ - Oglasnik (Natjecaji i javni pozivi)",
-        "region": "OBZ",
-        "category": "Zupanija",
-        "url": "https://www.obz.hr/index.php/oglasnik/natjecaji-i-javni-pozivi",
-    },
-    {
-        "name": "FZOEU - Nacionalni javni pozivi i natjecaji",
-        "region": "Drzavna",
-        "category": "Energetska obnova",
-        "url": "https://www.fzoeu.hr/hr/nacionalni-javni-pozivi-i-natjecaji/1367",
-    },
-    {
-        "name": "FZOEU - Energetska obnova obiteljskih kuca",
-        "region": "Drzavna",
-        "category": "Energetska obnova",
-        "url": "https://www.fzoeu.hr/hr/energetska-obnova-obiteljskih-kuca-7679/7679",
-    },
-    {
-        "name": "MPGI - Stambeno zbrinjavanje i poticaji",
-        "region": "Drzavna",
-        "category": "Izgradnja i rekonstrukcija",
-        "url": "https://mpgi.gov.hr/o-ministarstvu/djelokrug-50/programi-stambenog-zbrinjavanja/stambeno-zbrinjavanje-na-potpomognutim-podrucjima-16706/javni-pozivi-poticaji-i-potpore/16768",
-    },
-    {
-        "name": "APN - Novosti i javni pozivi",
-        "region": "Drzavna",
-        "category": "Stambeni poticaji",
-        "url": "https://apn.hr/",
-    },
-    {
-        "name": "Sredisnji drzavni portal (gov.hr) - Stanovanje",
-        "region": "Drzavna",
-        "category": "Stambeni poticaji",
-        "url": "https://gov.hr/hr/stanovanje-i-okolis/21",
-    },
-    {
-        "name": "e-Savjetovanja (nacrti poziva unaprijed)",
-        "region": "Drzavna",
-        "category": "Najave i nacrti",
-        "url": "https://esavjetovanja.gov.hr/ECon/Dashboard",
-    },
-    {
-        "name": "031portal.hr",
-        "region": "Portal",
-        "category": "Slavonija vijesti",
-        "url": "https://031portal.hr/",
-    },
-    {
-        "name": "SiB.hr - Osijek i regija",
-        "region": "Portal",
-        "category": "Slavonija vijesti",
-        "url": "https://sib.net.hr/vijesti/regija/",
-    },
-    {
-        "name": "Glas Slavonije - Regija",
-        "region": "Portal",
-        "category": "Slavonija vijesti",
-        "url": "https://www.glas-slavonije.hr/regija",
-    },
-    {
-        "name": "Glas Slavonije - Osijek",
-        "region": "Portal",
-        "category": "Slavonija vijesti",
-        "url": "https://www.glas-slavonije.hr/osijek",
-    },
-    {
-        "name": "Osijek031.com - Vijesti",
-        "region": "Portal",
-        "category": "Slavonija vijesti",
-        "url": "https://www.osijek031.com/",
-    },
-    {
-        "name": "Slavonija.in - Vijesti",
-        "region": "Portal",
-        "category": "Slavonija vijesti",
-        "url": "https://www.slavonija.in/",
-    },
-    {
-        "name": "Baustela.hr - Energetska obnova kuca",
-        "region": "Portal",
-        "category": "Energetska obnova",
-        "url": "https://baustela.hr/tag/19727/energetska-obnova-obiteljskih-kuca",
-    },
-    {
-        "name": "ZGRADOnačelnik.hr",
-        "region": "Portal",
-        "category": "Energetska obnova",
-        "url": "https://zgradonacelnik.hr/",
-    },
-    {
-        "name": "Poslovni.hr - Nekretnine i graditeljstvo",
-        "region": "Portal",
-        "category": "Stambeni poticaji",
-        "url": "https://www.poslovni.hr/nekretnine",
-    },
-]
-
-# Grupa 1: tema (kuce, stanovanje, energetska obnova, nekretnine, gradnja/oprema)
-TOPIC_KEYWORDS = [
-    "obiteljsk",
-    "kuc",
-    "kuć",
-    "stamben",
-    "stanov",
-    "energetsk",
-    "obnov",
-    "rekonstrukcij",
-    "fotonapon",
-    "solar",
-    "mladim obiteljima",
-    "nekretnin",
-    "gradevinsk",
-    "građevinsk",
-    "toplin",
-    "fasad",
-    "krov",
-    "dizalica",
-    "prva nekretnina",
-    "nasa slavonija",
-    "naša slavonija",
-    "stambeno pitanje",
-    "stambenog pitanja",
-]
-
-# Grupa 2: natjecaj / poziv / potpora / prijava
-CALL_KEYWORDS = [
-    "natjecaj",
-    "natječaj",
-    "poziv",
-    "javni poziv",
-    "sufinancir",
-    "poticaj",
-    "potpor",
-    "prijav",
-    "rok",
-    "sredstv",
-    "subvenc",
-    "bespovrat",
-]
-
-PORTAL_CALL_TERMS = [
-    "natjecaj",
-    "natječaj",
-    "poziv",
-    "javni poziv",
-    "sufinancir",
-    "poticaj",
-    "potpor",
-    "prijav",
-    "rok",
-]
-
-CLOSED_PHRASES = [
-    "zatvoren", "istekao", "isteklo", "obustavlja se", "obustavljen",
-    "privremeno obustavljen", "iskoristena sredstva", "iskorištena sredstva",
-    "utrosena sredstva", "utrošena sredstva", "arhiva", "arhivirano",
-    "zakljucen", "zaključen",
-]
-
-IGNORE_URL_PARTS = [
-    "/wp-login", "/feed", "mailto:", "tel:", "javascript:", "#",
-    "/kontakt", "/o-nama", "/impressum", "/kolacici", "/pristupacnost",
-    "/tag/", "/author/", "/kategorija/", "/rubrika/",
+# Prilagodi popis izvora svojim stvarnim URL-ovima i vrstama ("institution" | "portal")
+SOURCES: list[dict[str, str]] = [
+    {"name": "FZOEU", "url": "https://www.fzoeu.hr/hr/natjecaji", "type": "institution"},
+    {"name": "MPGI", "url": "https://mpgi.gov.hr/natjecaji-i-javni-pozivi/80", "type": "institution"},
+    {"name": "APN", "url": "https://apn.hr/novosti", "type": "institution"},
+    {"name": "OBŽ", "url": "https://www.obz.hr/index.php/natjecaji", "type": "institution"},
+    {"name": "Općina Antunovac", "url": "https://www.opcina-antunovac.hr/", "type": "institution"},
+    {"name": "Portal primjer", "url": "https://www.index.hr/vijesti", "type": "portal"},
 ]
 
 
-def load_seen_links():
-    if os.path.exists(SEEN_FILE):
-        with open(SEEN_FILE, "r", encoding="utf-8") as f:
-            return set(json.load(f))
-    return set()
+# ---------------------------------------------------------------------------
+# Modeli podataka
+# ---------------------------------------------------------------------------
+
+@dataclass
+class SourceItem:
+    title: str
+    url: str
+    source_name: str
+    source_type: str = "institution"  # "institution" | "portal" | "custom"
+    summary: str = ""
+    body_text: str = ""
+    raw_date: str | None = None
+    status_code: int | None = None
+    is_custom: bool = False
 
 
-def save_seen_links(links_set):
-    with open(SEEN_FILE, "w", encoding="utf-8") as f:
-        json.dump(sorted(list(links_set)), f, ensure_ascii=False, indent=2)
+@dataclass
+class FilterResult:
+    passed: bool
+    score: float
+    reason: str
+    tags: list[str] = field(default_factory=list)
 
 
-def matches_keywords(text, region=""):
-    t = text.lower()
-    has_topic = any(kw in t for kw in TOPIC_KEYWORDS)
-    has_call = any(ck in t for ck in CALL_KEYWORDS)
-    if not (has_topic and has_call):
+# ---------------------------------------------------------------------------
+# 1. Filteri, bodovanje i provjera neispravnih / greška stranica
+# ---------------------------------------------------------------------------
+
+_ERROR_RE = re.compile(
+    r"("
+    r"\bgre[šs]k[aeuoi]?\b|\bpogre[šs]k[aeuoi]?\b|\berror\b|"
+    r"\b40[0-9]\b|\b50[0-9]\b|"
+    r"nije\s+prona[đd]en[aoe]?|ne\s+postoj[ei]|nije\s+dostupn[aoe]?|"
+    r"sadr[žz]aj\s+(je\s+)?(uklonjen|obrisan|nedostupan)|stranica\s+ne\s+radi"
+    r")",
+    re.IGNORECASE,
+)
+
+_NOISE_RE = re.compile(
+    r"("
+    r"\b(nogomet\w*|ko[šs]ark\w*|rukomet\w*|tenis\w*|utakmic\w*|turnir\w*|prvenstv\w*|liga\w*|golov\w*|navija[čc]\w*)\b|"
+    r"\b(koncert\w*|festival\w*|kazali[šs]t\w*|izlo[žz]b\w*|film\w*|serij\w*|estrad\w*|showbiz\w*|glazb\w*)\b|"
+    r"\b(horoskop\w*|astrolog\w*|tarot\w*|recept\w*|osmrtnic\w*|sje[ćc]anj[ae]\s+na)\b|"
+    r"\b(crn[aeuoi]\s+kronik\w*|policij\w*|uhićen\w*|prometn\w*\s+nesre[ćc]\w*|o[čc]evid\w*)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+TOPIC_RULES: list[tuple[re.Pattern, float, str]] = [
+    (
+        re.compile(
+            r"\b(energetsk\w*\s+obnov\w*|obnov\w*\s+(obiteljsk\w*\s+)?ku[ćc]\w*|obnov\w*\s+zgrad\w*|vi[šs]estamben\w*)\b",
+            re.IGNORECASE,
+        ),
+        3.5,
+        "topic:obnova_kuce_zgrade",
+    ),
+    (
+        re.compile(
+            r"\b(obiteljsk\w*\s+ku[ćc]\w*|ku[ćc][aeuoi]\b|fasad\w*|krovi[šs]t\w*|krov\w*|stolarij\w*|toplinsk\w*\s+(izolacij\w*|pump\w*)|dizal\w*\s+toplin\w*)\b",
+            re.IGNORECASE,
+        ),
+        2.8,
+        "topic:kuce_izolacija_toplinske_pumpe",
+    ),
+    (
+        re.compile(
+            r"\b(fotonapon\w*|solar\w*|sunčan\w*\s+elektran\w*|energetsk\w*\s+u[čc]inkovit\w*|obnovljiv\w*\s+izvor\w*|dizal\w*)\b",
+            re.IGNORECASE,
+        ),
+        2.5,
+        "topic:solar_fotonapon_ucinkovitost",
+    ),
+]
+
+CALL_RULES: list[tuple[re.Pattern, float, str]] = [
+    (
+        re.compile(
+            r"\b(javn\w*\s+poziv\w*|natje[čc]aj\w*|poziv\s+na\s+dostavu\s+prijav\w*|poziv\s+na\s+dostavu\s+projektn\w*)\b",
+            re.IGNORECASE,
+        ),
+        3.2,
+        "call:javni_poziv_natjecaj",
+    ),
+    (
+        re.compile(
+            r"\b(bespovratn\w*\s+sredstv\w*|sufinancir\w*|vau[čc]er\w*|subvencij\w*)\b",
+            re.IGNORECASE,
+        ),
+        2.8,
+        "call:bespovratno_sufinanciranje_vaucer",
+    ),
+    (
+        re.compile(
+            r"\b(potpor\w*\s+za\s+obnov\w*|poticanj\w*|rok\s+za\s+prijav\w*|prijavn\w*\s+obras\w*)\b",
+            re.IGNORECASE,
+        ),
+        2.0,
+        "call:potpora_poticanje_rok",
+    ),
+]
+
+PENALTY_RULES: list[tuple[re.Pattern, float, str]] = [
+    (
+        re.compile(
+            r"\b(radn\w*\s+mjest\w*|zapo[šs]ljavanj\w*|imenovanj\w*|razrje[šs]enj\w*|zakup\w*\s+zemlji[šs]t\w*|prodaj\w*\s+zemlji[šs]t\w*|javn\w*\s+dra[žz]b\w*)\b",
+            re.IGNORECASE,
+        ),
+        -3.5,
+        "penalty:posao_zemljiste_drazba",
+    ),
+]
+
+_TOPIC_ANY = re.compile("|".join(p.pattern for p, _, _ in TOPIC_RULES), re.IGNORECASE)
+_CALL_ANY = re.compile("|".join(p.pattern for p, _, _ in CALL_RULES), re.IGNORECASE)
+
+
+def _has_close_pair(text: str, max_gap: int = 140) -> bool:
+    topic_spans = [m.span() for m in _TOPIC_ANY.finditer(text)]
+    call_spans = [m.span() for m in _CALL_ANY.finditer(text)]
+    if not topic_spans or not call_spans:
         return False
-    if region == "Portal" and not any(term in t for term in PORTAL_CALL_TERMS):
-        return False
-    return True
+    for ts, te in topic_spans:
+        for cs, ce in call_spans:
+            if max(cs - te, ts - ce, 0) <= max_gap:
+                return True
+    return False
 
 
-def extract_future_or_past_dates(text):
-    matches = re.findall(r"\b(\d{1,2})\.(\d{1,2})\.(\d{4})\.?", text)
-    parsed = []
-    for d, m, y in matches:
+def check_broken_page(item: SourceItem) -> tuple[bool, str]:
+    if item.status_code is not None and item.status_code >= 400:
+        return True, f"http_{item.status_code}"
+
+    title = (item.title or "").strip()
+    summary = (item.summary or "").strip()
+    body = (item.body_text or "").strip()
+
+    if not title and not summary and not body:
+        return True, "empty_item"
+
+    sample = f"{title}\n{summary}\n{body[:700]}".strip()
+    err_hits = len(_ERROR_RE.findall(sample))
+
+    if err_hits >= 2:
+        return True, "multiple_error_signals"
+    if err_hits >= 1 and body and len(body) < 150:
+        return True, "short_body_with_error"
+    if err_hits >= 1 and not body and len(title) < 30:
+        return True, "short_title_with_error"
+
+    return False, "ok"
+
+
+def filter_item(item: SourceItem) -> FilterResult:
+    is_broken, broken_reason = check_broken_page(item)
+    if is_broken:
+        return FilterResult(False, -10.0, f"broken:{broken_reason}", [broken_reason])
+
+    if item.is_custom:
+        return FilterResult(True, 10.0, "custom_tracked", ["custom_tracked"])
+
+    title = (item.title or "").strip()
+    summary = (item.summary or "").strip()
+    text = f"{title}. {summary}".strip()
+    if not text:
+        return FilterResult(False, 0.0, "empty_text")
+
+    if _NOISE_RE.search(text):
+        return FilterResult(False, -5.0, "noise_context", ["noise_context"])
+
+    score = 0.0
+    tags: list[str] = []
+    has_topic = False
+    has_call = False
+
+    for pattern, weight, tag in TOPIC_RULES:
+        if pattern.search(title):
+            has_topic = True
+            score += round(weight * 1.35, 2)
+            tags.append(f"{tag}@title")
+        elif pattern.search(summary):
+            has_topic = True
+            score += weight
+            tags.append(f"{tag}@summary")
+
+    for pattern, weight, tag in CALL_RULES:
+        if pattern.search(title):
+            has_call = True
+            score += round(weight * 1.35, 2)
+            tags.append(f"{tag}@title")
+        elif pattern.search(summary):
+            has_call = True
+            score += weight
+            tags.append(f"{tag}@summary")
+
+    if _has_close_pair(text):
+        score += 1.2
+        tags.append("bonus:close_topic_call")
+
+    for pattern, penalty, tag in PENALTY_RULES:
+        if pattern.search(text):
+            score += penalty
+            tags.append(tag)
+
+    score = round(score, 2)
+    source_type = (item.source_type or "institution").lower()
+
+    if source_type == "portal":
+        if has_topic and has_call and score >= 5.5:
+            return FilterResult(True, score, "portal_match", tags)
+        return FilterResult(False, score, "portal_below_threshold", tags)
+
+    if (has_topic or has_call) and score >= 3.0:
+        return FilterResult(True, score, "source_match", tags)
+
+    return FilterResult(False, score, "below_threshold", tags)
+
+
+# ---------------------------------------------------------------------------
+# 2. Datumi, status ("UPITNA AKTIVNOST") i oznaka "Novo" od drugog pokretanja
+# ---------------------------------------------------------------------------
+
+_DATE_DMY_RE = re.compile(r"\b([0-3]?\d)[./]([01]?\d)[./](20\d{2})\.?")
+_DATE_ISO_RE = re.compile(r"\b(20\d{2})-([01]?\d)-([0-3]?\d)\b")
+_DEADLINE_HINT_RE = re.compile(
+    r"\b(rok\s+(za\s+)?(prijav\w*|dostav\w*|podno[šs]enj\w*)|otvoren\w*\s+do|prijave\s+do|vrijedi\s+do|traje\s+do|zaklju[čc]no\s+s)\b",
+    re.IGNORECASE,
+)
+
+
+def normalize_url(url: str) -> str:
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return ""
+    parsed = urlparse(cleaned)
+    scheme = (parsed.scheme or "https").lower()
+    netloc = parsed.netloc.lower()
+    path = re.sub(r"/+", "/", parsed.path or "/")
+    if path != "/" and path.endswith("/"):
+        path = path[:-1]
+    return urlunparse((scheme, netloc, path, "", "", ""))
+
+
+def make_item_key(url: str, title: str, source_name: str) -> str:
+    norm = normalize_url(url)
+    if norm:
+        return norm
+    raw = f"{source_name.strip().lower()}|{title.strip().lower()}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def parse_date_safe(raw_value: str | None, today: date) -> date | None:
+    if not raw_value:
+        return None
+    text = str(raw_value).strip()
+
+    m_iso = _DATE_ISO_RE.search(text)
+    if m_iso:
+        y, m, d = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
         try:
-            dt = datetime(int(y), int(m), int(d))
-            parsed.append(dt)
-        except ValueError:
-            continue
-    return max(parsed) if parsed else None
-
-
-def determine_status(title, body_text):
-    combined = f"{title} {body_text}".lower()
-    if any(phrase in combined for phrase in CLOSED_PHRASES):
-        return "OBUSTAVLJENO / ISTEKLO", "Pronadena oznaka obustave, isteka ili arhive."
-
-    deadline_match = re.search(
-        r"(?:rok(?:\s+za\s+prijavu)?|do)\s*:?\s*(\d{1,2})\.(\d{1,2})\.(\d{4})\.?",
-        combined,
-    )
-    if deadline_match:
-        d, m, y = map(int, deadline_match.groups())
-        try:
-            deadline_dt = datetime(y, m, d)
-            if deadline_dt.date() < datetime.now().date():
-                return "OBUSTAVLJENO / ISTEKLO", f"Rok {d:02d}.{m:02d}.{y}. je prosao."
-            return "AKTIVNO", f"Rok prijave: {d:02d}.{m:02d}.{y}."
+            dt = date(y, m, d)
+            if dt.year <= today.year + 1:
+                return dt
         except ValueError:
             pass
 
-    latest_dt = extract_future_or_past_dates(body_text)
-    if latest_dt and latest_dt.year < datetime.now().year - 1:
-        return "OBUSTAVLJENO / ISTEKLO", f"Stariji datum u objavi ({latest_dt.strftime('%d.%m.%Y.')})."
+    m_dmy = _DATE_DMY_RE.search(text)
+    if m_dmy:
+        d, m, y = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
+        try:
+            dt = date(y, m, d)
+            if dt.year <= today.year + 1:
+                return dt
+        except ValueError:
+            pass
 
-    return "AKTIVNO", "Nema oznake obustave; provjeri tocan rok u objavi/PDF-u."
-
-
-def fetch_article_details(url):
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=12)
-        resp.raise_for_status()
-        soup = BeautifulSoup(resp.text, "html.parser")
-        for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
-            tag.decompose()
-        text = " ".join(soup.get_text(" ", strip=True).split())
-        return text[:6000]
-    except Exception:
-        return ""
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
 
 
-def scrape_source(source):
-    results = []
+def extract_dates(
+    raw_date: str | None,
+    title: str,
+    summary: str,
+    body_text: str,
+    today: date,
+) -> tuple[date | None, date | None]:
+    published = parse_date_safe(raw_date, today)
+    combined = f"{title}\n{summary}\n{body_text[:1500]}".strip()
+    deadline: date | None = None
+
+    for match in _DEADLINE_HINT_RE.finditer(combined):
+        window = combined[match.start() : min(len(combined), match.end() + 45)]
+        cand = parse_date_safe(window, today)
+        if cand:
+            deadline = cand
+            break
+
+    if published is None:
+        found: list[date] = []
+        for regex in (_DATE_DMY_RE, _DATE_ISO_RE):
+            for m in regex.finditer(combined):
+                val = parse_date_safe(m.group(0), today)
+                if val and val != deadline and val not in found:
+                    found.append(val)
+        if found:
+            published = found[0]
+
+    return published, deadline
+
+
+def load_seen_ids(path: Path) -> tuple[set[str], bool]:
+    if not path.exists():
+        return set(), True
     try:
-        resp = requests.get(source["url"], headers=HEADERS, timeout=15)
-        resp.raise_for_status()
-    except Exception as exc:
-        print(f"[GRESKA] {source['name']}: {exc}")
-        return results
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return set(), True
 
-    soup = BeautifulSoup(resp.text, "html.parser")
-    for tag in soup(["header", "nav", "footer", "aside"]):
+    if isinstance(data, list):
+        ids = {str(x).strip() for x in data if str(x).strip()}
+    elif isinstance(data, dict):
+        ids = {str(k).strip() for k in data.keys() if str(k).strip()}
+    else:
+        ids = set()
+
+    return ids, len(ids) == 0
+
+
+def save_seen_ids(path: Path, seen_ids: set[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(sorted(seen_ids), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# 3. Dohvat stranica, vanjske liste linkova i spremanje rezultata
+# ---------------------------------------------------------------------------
+
+def http_get(url: str) -> tuple[int | None, str]:
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+        return resp.status_code, resp.text or ""
+    except requests.RequestException:
+        return None, ""
+
+
+def fetch_page_details(url: str) -> tuple[int | None, str, str]:
+    status_code, html = http_get(url)
+    if not html:
+        return status_code, "", ""
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript"]):
         tag.decompose()
+    page_title = (soup.title.string or "").strip() if soup.title and soup.title.string else ""
+    body_text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True)).strip()
+    return status_code, page_title, body_text
 
-    seen_on_page = set()
 
-    for a in soup.find_all("a", href=True):
-        href = a["href"].strip()
-        full_url = urljoin(source["url"], href)
+def fetch_source_items(source: dict[str, str], today: date) -> list[SourceItem]:
+    name = source["name"]
+    url = source["url"]
+    stype = source.get("type", "institution")
 
-        if full_url in seen_on_page or full_url == source["url"]:
+    status_code, html = http_get(url)
+    if not html or (status_code is not None and status_code >= 400):
+        return []
+
+    soup = BeautifulSoup(html, "html.parser")
+    items: list[SourceItem] = []
+    seen_local: set[str] = set()
+
+    for anchor in soup.find_all("a", href=True):
+        href = anchor["href"].strip()
+        if not href or href.startswith("#") or href.startswith("mailto:") or href.startswith("tel:"):
             continue
-        if any(bad in full_url.lower() for bad in IGNORE_URL_PARTS):
+        full_url = urljoin(url, href)
+        norm = normalize_url(full_url)
+        if not norm or norm == normalize_url(url) or norm in seen_local:
             continue
 
-        title = " ".join(a.get_text(" ", strip=True).split())
-        if len(title) < 15 or len(title) > 220:
+        title = re.sub(r"\s+", " ", anchor.get_text(" ", strip=True)).strip()
+        if len(title) < 8:
             continue
 
-        seen_on_page.add(full_url)
+        parent = anchor.find_parent(["article", "li", "div", "tr"])
+        parent_text = re.sub(r"\s+", " ", parent.get_text(" ", strip=True)).strip() if parent else ""
+        summary = parent_text[:320] if parent_text and parent_text != title else ""
 
-        if not matches_keywords(title, source.get("region", "")):
-            continue
+        time_el = parent.find("time") if parent else None
+        raw_date = None
+        if time_el:
+            raw_date = time_el.get("datetime") or time_el.get_text(" ", strip=True)
 
-        body_text = fetch_article_details(full_url)
-        status, note = determine_status(title, body_text)
-        dt = extract_future_or_past_dates(body_text)
+        seen_local.add(norm)
+        items.append(
+            SourceItem(
+                title=title,
+                url=full_url,
+                source_name=name,
+                source_type=stype,
+                summary=summary,
+                raw_date=raw_date,
+                status_code=status_code,
+                is_custom=False,
+            )
+        )
+        if len(items) >= MAX_ITEMS_PER_SOURCE:
+            break
 
-        results.append({
-            "id": abs(hash(full_url)) % 10**9,
-            "title": title,
-            "url": full_url,
-            "source": source["name"],
-            "region": source["region"],
-            "category": source["category"],
-            "status": status,
-            "note": note,
-            "date": dt.strftime("%Y-%m-%d") if dt else datetime.now().strftime("%Y-%m-%d"),
-            "found_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        })
-
-    print(f"[OK] {source['name']}: {len(results)} stavki")
-    return results
+    return items
 
 
-def send_email_notification(new_items):
-    if not EMAIL_PASSWORD or EMAIL_PASSWORD == "":
-        print("[INFO] EMAIL_PASSWORD nije postavljen - preskacem slanje e-maila.")
-        return
+def fetch_custom_tracked_items() -> list[SourceItem]:
+    if not CUSTOM_LINKS_URL:
+        return []
 
-    lines = [
-        f"Pronadeno je {len(new_items)} novih objava za natjecaje/obnovu/izgradnju:\n"
-    ]
-    for item in new_items:
-        lines.append(f"- [{item['status']}] {item['title']}")
-        lines.append(f"  Izvor: {item['source']} ({item['region']})")
-        lines.append(f"  Napomena: {item['note']}")
-        lines.append(f"  Link: {item['url']}\n")
-
-    msg = MIMEMultipart()
-    msg["From"] = EMAIL_SENDER
-    msg["To"] = EMAIL_RECEIVER
-    msg["Subject"] = f"Novi natjecaji ({len(new_items)}) - Antunovac / OBZ / Drzava"
-    msg.attach(MIMEText("\n".join(lines), "plain", "utf-8"))
+    headers = dict(HEADERS)
+    if CUSTOM_LINKS_TOKEN:
+        headers["Authorization"] = f"Bearer {CUSTOM_LINKS_TOKEN}"
 
     try:
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT) as server:
-            server.starttls()
-            server.login(EMAIL_SENDER, EMAIL_PASSWORD)
-            server.send_message(msg)
-        print("[OK] E-mail obavijest poslana.")
-    except Exception as exc:
-        print(f"[GRESKA EMAIL] {exc}")
+        resp = requests.get(CUSTOM_LINKS_URL, headers=headers, timeout=REQUEST_TIMEOUT)
+        resp.raise_for_status()
+        payload = resp.json()
+    except (requests.RequestException, ValueError):
+        return []
+
+    entries = payload.get("links", payload) if isinstance(payload, dict) else payload
+    if not isinstance(entries, list):
+        return []
+
+    custom_items: list[SourceItem] = []
+    for entry in entries:
+        if isinstance(entry, str):
+            u = entry.strip()
+            if u:
+                custom_items.append(
+                    SourceItem(
+                        title=u,
+                        url=u,
+                        source_name="Ručni link",
+                        source_type="custom",
+                        is_custom=True,
+                    )
+                )
+        elif isinstance(entry, dict) and entry.get("url"):
+            u = str(entry["url"]).strip()
+            title = str(entry.get("title") or entry.get("name") or u).strip()
+            src_name = str(entry.get("source_name") or entry.get("source") or "Ručni link").strip()
+            custom_items.append(
+                SourceItem(
+                    title=title,
+                    url=u,
+                    source_name=src_name,
+                    source_type="custom",
+                    summary=str(entry.get("summary") or "").strip(),
+                    is_custom=True,
+                )
+            )
+    return custom_items
 
 
-def main():
-    seen_links = load_seen_links()
-    unique_by_url = {}
+def run_scraper() -> None:
+    now_utc = datetime.now(timezone.utc)
+    today = now_utc.date()
+    scraped_at_iso = now_utc.isoformat(timespec="seconds")
+
+    seen_ids, is_initial_empty_run = load_seen_ids(SEEN_LINKS_PATH)
+    candidates: list[SourceItem] = []
 
     for src in SOURCES:
-        for item in scrape_source(src):
-            unique_by_url[item["url"]] = item
+        candidates.extend(fetch_source_items(src, today))
 
-    all_items = list(unique_by_url.values())
-    new_items = [item for item in all_items if item["url"] not in seen_links]
+    candidates.extend(fetch_custom_tracked_items())
 
-    for item in all_items:
-        item["is_new"] = item["url"] not in seen_links
-        seen_links.add(item["url"])
+    results: list[dict] = []
+    dedup_keys: set[str] = set()
+    body_fetches = 0
 
-    all_items.sort(key=lambda x: x["date"], reverse=True)
+    for item in candidates:
+        item_key = make_item_key(item.url, item.title, item.source_name)
+        if not item_key or item_key in dedup_keys:
+            continue
+        dedup_keys.add(item_key)
 
-    output = {
-        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "total": len(all_items),
-        "active_count": sum(1 for i in all_items if i["status"] == "AKTIVNO"),
-        "items": all_items,
+        # Prva procjena filtriranja
+        first_check = filter_item(item)
+        if not first_check.passed and not first_check.reason.startswith("broken:"):
+            # Ako je očito nebitno po naslovu/sažetku i nije ručni link, preskačemo detaljni dohvat
+            continue
+
+        # Dohvati detalje stranice za ručne linkove i kandidate koji su prošli ili imaju znak kvara
+        if item.url and body_fetches < MAX_BODY_FETCHES_PER_RUN:
+            status_code, page_title, body_text = fetch_page_details(item.url)
+            body_fetches += 1
+            if status_code is not None:
+                item.status_code = status_code
+            if body_text:
+                item.body_text = body_text
+            if item.is_custom and (not item.title or item.title == item.url) and page_title:
+                item.title = page_title
+
+        final_check = filter_item(item)
+        if not final_check.passed:
+            continue
+
+        published_dt, deadline_dt = extract_dates(
+            raw_date=item.raw_date,
+            title=item.title,
+            summary=item.summary,
+            body_text=item.body_text,
+            today=today,
+        )
+
+        # Odbacivanje 2025. i starijih godina
+        if published_dt is not None and published_dt.year < MIN_ALLOWED_YEAR:
+            continue
+        if deadline_dt is not None and deadline_dt.year < MIN_ALLOWED_YEAR:
+            continue
+
+        if deadline_dt is not None and deadline_dt < today:
+            status = "ISTEKLO"
+        elif deadline_dt is not None:
+            status = "AKTIVNO"
+        elif published_dt is None or (today - published_dt).days > QUESTIONABLE_AFTER_DAYS:
+            status = "UPITNA AKTIVNOST"
+        else:
+            status = "AKTIVNO"
+
+        # Oznaka "Novo" vrijedi tek od drugog pokretanja nadalje
+        is_new = False if is_initial_empty_run else (item_key not in seen_ids)
+        seen_ids.add(item_key)
+
+        results.append(
+            {
+                "id": item_key,
+                "title": item.title,
+                "url": item.url,
+                "source_name": item.source_name,
+                "source_type": item.source_type,
+                "is_custom": item.is_custom,
+                "score": final_check.score,
+                "published_date": published_dt.isoformat() if published_dt else None,
+                "deadline_date": deadline_dt.isoformat() if deadline_dt else None,
+                "status": status,
+                "is_new": is_new,
+                "scraped_at": scraped_at_iso,
+            }
+        )
+
+    save_seen_ids(SEEN_LINKS_PATH, seen_ids)
+
+    payload = {
+        "meta": {
+            "scraper_last_run": scraped_at_iso,
+            "initial_seed_run": is_initial_empty_run,
+            "total_items": len(results),
+        },
+        "items": results,
     }
 
-    with open(DATA_FILE, "w", encoding="utf-8") as f:
-        json.dump(output, f, ensure_ascii=False, indent=2)
-
-    save_seen_links(seen_links)
-    print(f"[GOTOVO] Ukupno: {len(all_items)}, Novih: {len(new_items)}")
-
-    if new_items:
-        send_email_notification(new_items)
+    OUTPUT_JSON_PATH.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_JSON_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    main()
+    run_scraper()
